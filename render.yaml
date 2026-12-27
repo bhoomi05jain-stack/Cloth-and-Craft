@@ -49,3 +49,5 @@ services:
     envVars:
       - key: PYTHONUNBUFFERED
         value: "1"
+      - key: ENABLE_CLIP
+        value: "false"

@@ -1,14 +1,20 @@
-"""Image-based garment classification using CLIP embeddings.
+"""Image-based garment classification with lazy CLIP + lightweight fallback.
 
-Uses zero-shot CLIP classification until a supervised head is trained and saved.
-A trained head is loaded automatically from this module's directory when present.
+1. When ``ENABLE_CLIP=true`` and optional CPU PyTorch dependencies are installed
+   (>=2 GB RAM environments), loads CLIP ViT-B/32 lazily on the first request and
+   uses a supervised classification head if present or zero-shot CLIP otherwise.
+2. On 512 MB RAM hosts (e.g. Render free tier, ``ENABLE_CLIP=false``), runs a
+   lightweight Pillow/NumPy pixel analyzer that extracts dominant color and basic
+   pattern cues strictly from image pixels (<10 MB RAM) and flags the item for
+   manual category confirmation rather than fabricating a garment label.
 """
 from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Any
+from typing import Any, Tuple
 
+import numpy as np
 from PIL import Image
 
 LABELS = [
@@ -57,21 +63,26 @@ class GarmentImageClassifier:
         self.clip = clip_service
         self.torch = None
         self.head = None
+        self.head_load_attempted = False
         self.trained_labels: list[str] = []
         self.model_dir = Path(__file__).resolve().parent
-        self._load_trained_head()
 
     @property
     def is_available(self) -> bool:
+        """True only when CLIP is currently loaded in memory."""
         return bool(self.clip.is_loaded and self.clip._model is not None and self.clip._processor is not None)
 
-    def _load_trained_head(self) -> None:
+    def _ensure_trained_head(self) -> None:
+        if self.head_load_attempted:
+            return
+        self.head_load_attempted = True
         weights_path = self.model_dir / "garment_head.pt"
         labels_path = self.model_dir / "garment_labels.json"
         if not weights_path.exists() or not labels_path.exists():
             return
         try:
             import torch
+
             labels = json.loads(labels_path.read_text(encoding="utf-8"))
             model = torch.nn.Linear(512, len(labels))
             state = torch.load(weights_path, map_location="cpu", weights_only=True)
@@ -84,12 +95,65 @@ class GarmentImageClassifier:
             self.head = None
             self.trained_labels = []
 
+    def _extract_color_and_pattern(self, image: Image.Image) -> Tuple[str, str, str]:
+        rgb = image.resize((64, 64)).convert("RGB")
+        arr = np.asarray(rgb, dtype=np.float32)
+        # Focus on center 60% crop to reduce background bias
+        h, w, _ = arr.shape
+        cy0, cy1 = int(h * 0.2), int(h * 0.8)
+        cx0, cx1 = int(w * 0.2), int(w * 0.8)
+        center = arr[cy0:cy1, cx0:cx1, :]
+        mean_rgb = center.mean(axis=(0, 1))
+        mean = tuple(int(round(float(v))) for v in mean_rgb)
+        color_name = min(COLOR_PALETTE, key=lambda name: sum((mean[i] - COLOR_PALETTE[name][i]) ** 2 for i in range(3)))
+        color_hex = "#{:02X}{:02X}{:02X}".format(*mean)
+
+        # Estimate simple texture/pattern from grayscale standard deviation
+        gray = center.mean(axis=2)
+        std = float(gray.std())
+        if std < 18.0:
+            pattern = "Solid"
+        elif std < 42.0:
+            pattern = "Subtle Texture"
+        else:
+            pattern = "Patterned"
+        return color_name, color_hex, pattern
+
+    def classify_lightweight(self, image: Image.Image) -> dict:
+        """Honest low-memory pixel analyzer for 512 MB RAM deployments."""
+        image = image.convert("RGB")
+        color_name, color_hex, pattern = self._extract_color_and_pattern(image)
+        return {
+            "category": "other",
+            "subcategory": "Manual Confirmation Required",
+            "dominant_color": color_name,
+            "color_hex": color_hex,
+            "pattern": pattern,
+            "style_tags": [],
+            "suitable_seasons": [],
+            "confidence_score": 0.0,
+            "is_clothing": None,
+            "needs_review": True,
+            "needs_manual": True,
+            "top_predictions": [],
+            "model_type": "lightweight_pixel_analyzer",
+            "message": (
+                self.clip.load_error
+                or "Lightweight pixel mode extracted dominant color and pattern; confirm garment category manually."
+            ),
+        }
+
     def classify(self, image: Image.Image) -> dict:
+        """Classify using lazy CLIP if enabled & available, else lightweight pixel fallback."""
+        image = image.convert("RGB")
         if not self.is_available:
-            raise RuntimeError("The image model is not available. Install the ML requirements and allow the CLIP checkpoint to download.")
+            self.clip.ensure_loaded()
+        if not self.is_available:
+            return self.classify_lightweight(image)
+
+        self._ensure_trained_head()
         import torch
 
-        image = image.convert("RGB")
         if self.head is not None:
             inputs = self.clip._processor(images=image, return_tensors="pt")
             with torch.no_grad():
@@ -98,7 +162,8 @@ class GarmentImageClassifier:
                 probabilities = torch.softmax(logits[0], dim=-1)
             ranked = sorted(
                 [(label, float(probabilities[i])) for i, label in enumerate(self.trained_labels)],
-                key=lambda pair: pair[1], reverse=True
+                key=lambda pair: pair[1],
+                reverse=True,
             )
             predictions = [{"label": label, "confidence": round(score, 4)} for label, score in ranked[:3]]
             label = ranked[0][0]
@@ -126,18 +191,14 @@ class GarmentImageClassifier:
             category = "not_clothing"
             subcategory = "Not clothing / unsupported image"
 
-        rgb = image.resize((48, 48)).convert("RGB")
-        pixels = list(rgb.getdata())
-        mean = tuple(round(sum(pixel[channel] for pixel in pixels) / len(pixels)) for channel in range(3))
-        color_name = min(COLOR_PALETTE, key=lambda name: sum((mean[i] - COLOR_PALETTE[name][i]) ** 2 for i in range(3)))
-        color_hex = "#{:02X}{:02X}{:02X}".format(*mean)
+        color_name, color_hex, pattern = self._extract_color_and_pattern(image)
 
         return {
             "category": category,
             "subcategory": subcategory.replace("_", " ").title(),
             "dominant_color": color_name,
             "color_hex": color_hex,
-            "pattern": "Unknown",
+            "pattern": pattern,
             "style_tags": [],
             "suitable_seasons": [],
             "confidence_score": round(confidence, 4),

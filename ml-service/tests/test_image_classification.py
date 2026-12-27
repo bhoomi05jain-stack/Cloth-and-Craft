@@ -18,7 +18,19 @@ def _png_base64():
 def test_health_reports_model_state():
     response = client.get("/health")
     assert response.status_code == 200
-    assert response.json()["service"] == "closet-craft-ml"
+    body = response.json()
+    assert body["service"] == "closet-craft-ml"
+    assert "clip_loaded" in body
+    assert "classifier_mode" in body
+
+
+def test_clip_service_is_lazy_singleton():
+    from app.models.clip_service import get_clip_service
+
+    s1 = get_clip_service()
+    s2 = get_clip_service()
+    assert s1 is s2
+    assert s1.is_loaded is False
 
 
 def test_classifier_rejects_malformed_base64():

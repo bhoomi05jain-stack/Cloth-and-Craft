@@ -3,22 +3,23 @@ from __future__ import annotations
 import base64
 import binascii
 import io
+import os
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from PIL import Image, UnidentifiedImageError
 from app.schemas.models import (
     OutfitRecommendationRequest, RecommendationResponse,
     AccessoryRequest, AccessoryResponse, ClassificationRequest,
-    ClassificationResponse, FeedbackRequest,
+    FeedbackRequest,
 )
 from app.recommendation.engine import OutfitRecommendationEngine
-from app.models.clip_service import CLIPEmbeddingService
+from app.models.clip_service import get_clip_service
 from app.models.garment_classifier import GarmentImageClassifier
 
 app = FastAPI(
     title="Closet Craft ML Recommendation Service",
     description="Image-based garment classification and outfit recommendation",
-    version="2.1.0",
+    version="2.2.0",
 )
 app.add_middleware(
     CORSMiddleware,
@@ -28,8 +29,9 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+# Lightweight startup: neither CLIP nor PyTorch is imported or downloaded here.
 engine = OutfitRecommendationEngine()
-clip = CLIPEmbeddingService()
+clip = get_clip_service()
 classifier = GarmentImageClassifier(clip)
 
 
@@ -37,19 +39,24 @@ classifier = GarmentImageClassifier(clip)
 def root():
     return {
         "service": "ClosetCraft ML",
-        "version": "2.1.0",
-        "status": "ready"
+        "version": "2.2.0",
+        "status": "ready",
+        "mode": "clip" if clip.enabled else "lightweight",
     }
 
 
 @app.get("/health")
 def health_check():
+    """Lightweight health check that never triggers model download or loading."""
     return {
         "status": "healthy",
         "service": "closet-craft-ml",
         "clip_model": clip.model_name,
+        "clip_enabled": clip.enabled,
         "clip_loaded": clip.is_loaded,
+        "clip_load_error": clip.load_error,
         "image_classifier_available": classifier.is_available,
+        "classifier_mode": "clip" if classifier.is_available else "lightweight_pixel_analyzer",
         "supervised_head_loaded": classifier.head is not None,
         "device": clip.device,
         "ranking_weights": engine.weights,
@@ -60,7 +67,13 @@ def health_check():
 def compute_embedding(data: dict):
     text = data.get("text", "")
     vector = clip.get_embedding(text)
-    return {"model": clip.model_name, "dimensions": len(vector), "embedding": vector, "clip_loaded": clip.is_loaded}
+    return {
+        "model": clip.model_name,
+        "dimensions": len(vector),
+        "embedding": vector,
+        "clip_loaded": clip.is_loaded,
+        "clip_enabled": clip.enabled,
+    }
 
 
 def _decode_image(value: str) -> Image.Image:
@@ -73,8 +86,7 @@ def _decode_image(value: str) -> Image.Image:
                 raise ValueError("Only base64 data URLs are supported")
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc))
-    # Remote URLs are intentionally not fetched here: accepting arbitrary URLs
-    # can create SSRF vulnerabilities. The API accepts base64 image content.
+    # Remote URLs are intentionally not fetched here to avoid SSRF risks.
     try:
         raw = base64.b64decode(value, validate=True)
         if len(raw) > 10 * 1024 * 1024:
@@ -91,14 +103,11 @@ def _decode_image(value: str) -> Image.Image:
 
 @app.post("/classify-garment")
 def classify_garment(req: ClassificationRequest):
-    if not classifier.is_available:
-        raise HTTPException(
-            status_code=503,
-            detail="Image classification model is unavailable. Install ML dependencies and allow the CLIP checkpoint to load.",
-        )
     image = _decode_image(req.image_base64_or_url)
     try:
         return classifier.classify(image)
+    except MemoryError:
+        return classifier.classify_lightweight(image)
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"Image classification failed: {type(exc).__name__}")
 
@@ -129,4 +138,6 @@ def record_feedback(req: FeedbackRequest):
 
 if __name__ == "__main__":
     import uvicorn
-    uvicorn.run(app, host="0.0.0.0", port=8000)
+
+    port = int(os.getenv("PORT", "8000"))
+    uvicorn.run(app, host="0.0.0.0", port=port)
