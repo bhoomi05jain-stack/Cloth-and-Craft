@@ -1,7 +1,9 @@
+
 services:
   # 1. Backend REST API (Node.js / Express / TypeScript)
   - type: web
     name: closetcraft-backend
+    plan: free
     runtime: node
     rootDir: backend
     buildCommand: npm install && npm run build
@@ -17,9 +19,9 @@ services:
       - key: UPLOAD_DIR
         value: uploads
       - key: FRONTEND_URL
-        sync: false # Set to your deployed closetcraft-frontend URL after first deploy
+        sync: false
       - key: ML_SERVICE_URL
-        sync: false # Set to your deployed closetcraft-ml URL (optional; backend falls back gracefully if unset)
+        sync: false
 
   # 2. Frontend Static Site (React / Vite / Tailwind CSS)
   - type: web
@@ -34,11 +36,12 @@ services:
         destination: /index.html
     envVars:
       - key: VITE_API_URL
-        sync: false # Set to your deployed closetcraft-backend URL (e.g. https://closetcraft-backend.onrender.com)
+        sync: false
 
   # 3. ML Classification & Recommendation Service (FastAPI / CLIP)
   - type: web
     name: closetcraft-ml
+    plan: free
     runtime: docker
     rootDir: ml-service
     dockerfilePath: ./Dockerfile
