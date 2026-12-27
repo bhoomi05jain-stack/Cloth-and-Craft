@@ -5,8 +5,9 @@ import { FlatLayCard } from '../components/FlatLayCard';
 
 export function HomeDashboard() {
   const daily = useQuery({ queryKey: ['daily'], queryFn: () => api<any>('/api/daily-outfit') });
-  const laundry = useQuery({ queryKey: ['laundry'], queryFn: () => api<any>('/api/laundry') });
+  const stats = useQuery({ queryKey: ['stats'], queryFn: () => api<any>('/api/stats') });
   const outfit = daily.data?.outfit;
+
   return (
     <div className="p-5 space-y-5 pb-28">
       <header className="flex justify-between items-start">
@@ -16,15 +17,36 @@ export function HomeDashboard() {
         </div>
         <span className="text-xs bg-white border border-[#EBE5DF] rounded-full px-3 py-1">☀️ 22°C</span>
       </header>
-      {outfit && <FlatLayCard items={outfit.itemIds?.map((i: any) => ({ garment: { ...i, imageUrl: undefined }, slotType: i.slotType })) || []} score={outfit.matchScore} name={outfit.name} />}
+
+      {outfit ? (
+        <FlatLayCard
+          items={outfit.itemIds?.map((i: any) => ({ garment: i.garment || i, slotType: i.slotType })) || []}
+          score={outfit.matchScore}
+          name={outfit.name}
+        />
+      ) : (
+        <div className="rounded-3xl bg-white border border-dashed border-[#EBE5DF] p-6 text-center space-y-2">
+          <p className="font-serif text-xl">Build your capsule</p>
+          <p className="text-xs text-stone-500">Upload a top and a bottom to unlock AI daily styling.</p>
+        </div>
+      )}
+
       <div className="grid grid-cols-2 gap-3">
+        <Link to="/wardrobe" className="rounded-2xl bg-white border border-[#EBE5DF] p-4">
+          <p className="text-xs text-stone-500">Total wardrobe</p>
+          <p className="font-serif text-xl">{stats.data?.totalGarments ?? 0} pieces</p>
+        </Link>
+        <Link to="/favorites" className="rounded-2xl bg-white border border-[#EBE5DF] p-4">
+          <p className="text-xs text-stone-500">Saved outfits</p>
+          <p className="font-serif text-xl">{stats.data?.savedOutfits ?? 0} looks</p>
+        </Link>
         <Link to="/generate" className="rounded-2xl bg-charcoal text-white p-4">
           <p className="text-xs text-sage">Mood studio</p>
           <p className="font-serif text-xl">Generate</p>
         </Link>
         <Link to="/laundry" className="rounded-2xl bg-white border border-[#EBE5DF] p-4">
           <p className="text-xs text-stone-500">Laundry</p>
-          <p className="font-serif text-xl">{laundry.data?.summary?.inLaundry ?? 0} in wash</p>
+          <p className="font-serif text-xl">{stats.data?.laundryCount ?? 0} in wash</p>
         </Link>
       </div>
       <Link to="/add" className="block text-center text-sm font-semibold text-sage">Quick upload a garment →</Link>

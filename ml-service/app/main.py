@@ -33,6 +33,15 @@ clip = CLIPEmbeddingService()
 classifier = GarmentImageClassifier(clip)
 
 
+@app.get("/")
+def root():
+    return {
+        "service": "ClosetCraft ML",
+        "version": "2.1.0",
+        "status": "ready"
+    }
+
+
 @app.get("/health")
 def health_check():
     return {

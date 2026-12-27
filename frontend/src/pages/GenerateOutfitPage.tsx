@@ -10,6 +10,7 @@ export function GenerateOutfitPage() {
   const [mood, setMood] = useState('Confident');
   const [occasion, setOccasion] = useState('Office');
   const [color, setColor] = useState('Ivory');
+  const [savedIds, setSavedIds] = useState<string[]>([]);
   const generate = useMutation({
     mutationFn: () =>
       api<any>('/api/outfits/generate', {
@@ -44,18 +45,30 @@ export function GenerateOutfitPage() {
       <button onClick={() => generate.mutate()} className="w-full bg-charcoal text-white rounded-2xl py-3 font-bold">
         {generate.isPending ? 'Styling…' : 'Generate my outfit'}
       </button>
-      {generate.data?.items?.map((look: any) => (
-        <div key={look.id} className="space-y-2">
-          <FlatLayCard items={look.items} score={look.matchScore} name={look.name} onSwap={(slot) => swap.mutate({ id: look.id, slot })} />
-          <p className="text-xs text-stone-600">{look.explanation}</p>
-          <button
-            className="text-xs font-bold"
-            onClick={() => api(`/api/outfits/${look.id}/favorite`, { method: 'POST' })}
-          >
-            Save to Style Vault
-          </button>
-        </div>
-      ))}
+      {generate.isError && <p className="text-xs text-rose">{(generate.error as Error).message}</p>}
+      {generate.data?.message && !generate.data?.items?.length && (
+        <p className="text-xs text-stone-600 rounded-xl bg-white border border-[#EBE5DF] p-3">{generate.data.message}</p>
+      )}
+      {generate.data?.items?.map((look: any) => {
+        const isSaved = savedIds.includes(look.id) || look.isFavorite;
+        return (
+          <div key={look.id} className="space-y-2">
+            <FlatLayCard items={look.items} score={look.matchScore} name={look.name} onSwap={(slot) => swap.mutate({ id: look.id, slot })} />
+            <p className="text-xs text-stone-600">{look.explanation}</p>
+            <button
+              className="text-xs font-bold underline"
+              onClick={async () => {
+                const res = await api<any>(`/api/outfits/${look.id}/favorite`, { method: 'POST' });
+                setSavedIds((prev) =>
+                  res.isFavorite ? [...new Set([...prev, look.id])] : prev.filter((id) => id !== look.id)
+                );
+              }}
+            >
+              {isSaved ? 'Saved in Style Vault ✓' : 'Save to Style Vault'}
+            </button>
+          </div>
+        );
+      })}
     </div>
   );
 }
