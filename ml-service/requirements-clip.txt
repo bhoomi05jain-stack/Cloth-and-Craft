@@ -1,0 +1,7 @@
+# Optional CPU-only ML stack for environments with >=2 GB RAM.
+# Uses PyTorch's CPU wheel index so no NVIDIA CUDA packages are downloaded.
+--extra-index-url https://download.pytorch.org/whl/cpu
+-r requirements.txt
+torch==2.5.1+cpu
+torchvision==0.20.1+cpu
+transformers==4.46.3

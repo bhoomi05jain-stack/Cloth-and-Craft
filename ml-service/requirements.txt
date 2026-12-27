@@ -1,11 +1,17 @@
-fastapi>=0.110.0
-uvicorn>=0.28.0
-pydantic>=2.6.0
-pytest>=8.0.0
-requests>=2.31.0
-numpy>=1.26.0
-pillow>=10.2.0
-python-multipart>=0.0.9
-# Optional CLIP acceleration (service falls back without these):
-# torch>=2.2.0
-# transformers>=4.40.0
+# Lightweight runtime dependencies for Render's 512 MB free tier.
+# PyTorch + Transformers + CLIP (~605 MB weights, >900 MB RAM at inference)
+# are intentionally NOT installed by default so this service starts quickly
+# and stays well under 512 MB RSS without CUDA bloat.
+#
+# For >=2 GB RAM environments that want CLIP zero-shot or supervised-head
+# classification, install CPU-only optional dependencies via:
+#   pip install -r requirements-clip.txt
+# and run with ENABLE_CLIP=true.
+fastapi>=0.110.0,<1.0.0
+uvicorn[standard]>=0.28.0,<1.0.0
+pydantic>=2.6.0,<3.0.0
+requests>=2.31.0,<3.0.0
+numpy>=1.26.0,<3.0.0
+pillow>=10.2.0,<13.0.0
+python-multipart>=0.0.9,<1.0.0
+pytest>=8.0.0,<10.0.0
