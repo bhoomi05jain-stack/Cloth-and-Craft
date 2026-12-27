@@ -26,7 +26,8 @@ export function createApp() {
   const allowedOrigins = (process.env.FRONTEND_URL || 'http://localhost:3000')
     .split(',')
     .map((o) => o.trim())
-    .filter(Boolean);
+    .filter(Boolean)
+    .map((o) => (o === '*' || /^https?:\/\//i.test(o) ? o : `https://${o}`));
   app.use(
     cors({
       origin: (origin, callback) => {

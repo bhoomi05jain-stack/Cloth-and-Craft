@@ -126,9 +126,13 @@ A Render Blueprint is included at [`render.yaml`](render.yaml) defining all thre
    - `<backend-url>/api/health`
    - `<ml-url>/health`
 
+## Free Frontend Preview (Vercel)
+
+For a zero-billing frontend preview only, see [`vercel.json`](vercel.json) and [the zero-billing deployment guide](docs/FREE_DEPLOYMENT.md).
+
 ## Deployment Status
 
-**Live deployment URL pending Render Blueprint authorization.** Push and build are ready; connect `gargidev/ClosetCraft` in Render using `render.yaml` to obtain the public URL. No placeholder URL is listed here.
+**Live deployment URL pending hosting-provider authorization.** Push and build are ready; connect `gargidev/ClosetCraft` in Render using `render.yaml` to obtain the public URL. No placeholder URL is listed here.
 
 ## Security
 
