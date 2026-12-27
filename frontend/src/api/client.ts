@@ -8,6 +8,13 @@ export function token() {
   return localStorage.getItem('cc_token') || '';
 }
 
+export function resolveAssetUrl(url?: string): string {
+  if (!url) return '';
+  if (/^(https?:|data:|blob:)/i.test(url)) return url;
+  if (url.startsWith('/') && API) return API + url;
+  return url;
+}
+
 export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
   if (!(init.body instanceof FormData)) headers.set('Content-Type', 'application/json');

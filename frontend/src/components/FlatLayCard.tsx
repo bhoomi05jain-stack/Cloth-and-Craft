@@ -1,3 +1,5 @@
+import { resolveAssetUrl } from '../api/client';
+
 type Item = { garment?: { name?: string; imageUrl?: string; colorHex?: string; category?: string }; slotType?: string };
 
 export function FlatLayCard({ items, score, name, onSwap }: { items: Item[]; score?: number; name?: string; onSwap?: (slot: string) => void }) {
@@ -18,7 +20,7 @@ export function FlatLayCard({ items, score, name, onSwap }: { items: Item[]; sco
             className="relative rounded-xl overflow-hidden bg-ivory aspect-square"
           >
             {cell?.garment?.imageUrl ? (
-              <img src={cell.garment.imageUrl} alt={cell.garment.name} className="w-full h-full object-cover" />
+              <img src={resolveAssetUrl(cell.garment.imageUrl)} alt={cell.garment.name} className="w-full h-full object-cover" />
             ) : (
               <div className="w-full h-full" style={{ background: cell?.garment?.colorHex || '#A5B5A0' }} />
             )}

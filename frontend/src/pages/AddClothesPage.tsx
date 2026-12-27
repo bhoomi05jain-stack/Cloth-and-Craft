@@ -64,26 +64,45 @@ export function AddClothesPage() {
         });
       }
 
-      if (result.needs_manual) {
-        setMlMessage(result.message || 'ML service unavailable — please confirm attributes manually.');
-        setConfidence(null);
-      } else {
-        setForm((f) => ({
-          ...f,
-          name: f.name || result.subcategory || result.label || 'Garment',
-          category: result.category || f.category,
-          primaryColor: result.dominant_color || f.primaryColor,
-          colorHex: result.color_hex || f.colorHex,
-          pattern: result.pattern || f.pattern
-        }));
-        if (typeof result.confidence === 'number') {
-          setConfidence(Math.round(result.confidence * 100));
-        }
+      const detectedColor = result.dominant_color;
+      const detectedHex = result.color_hex;
+      const detectedPattern = result.pattern;
+      const detectedCategory =
+        result.category && result.category !== 'other' && result.category !== 'not_clothing'
+          ? result.category
+          : undefined;
+
+      setForm((f) => ({
+        ...f,
+        name:
+          f.name ||
+          (result.subcategory && result.subcategory !== 'Manual Confirmation Required'
+            ? result.subcategory
+            : ''),
+        category: detectedCategory || f.category,
+        primaryColor: detectedColor || f.primaryColor,
+        colorHex: detectedHex || f.colorHex,
+        pattern: detectedPattern && detectedPattern !== 'Unknown' ? detectedPattern : f.pattern
+      }));
+
+      const rawConfidence =
+        typeof result.confidence_score === 'number'
+          ? result.confidence_score
+          : typeof result.confidence === 'number'
+            ? result.confidence
+            : null;
+      setConfidence(rawConfidence !== null && rawConfidence > 0 ? Math.round(rawConfidence * 100) : null);
+
+      if (result.is_clothing === false) {
+        setMlMessage("We couldn't identify clothing in this image. Please upload a valid clothing photograph.");
+      } else if (result.model_type === 'lightweight_pixel_analyzer') {
         setMlMessage(
-          result.is_valid_clothing === false
-            ? "We couldn't identify clothing in this image. Please upload a valid clothing photograph."
-            : 'Attributes detected — review and save below.'
+          `Detected color (${detectedColor || 'unknown'}, ${detectedHex || ''}) and pattern (${detectedPattern || 'unknown'}) from image pixels. Full AI categorization is disabled in lightweight mode — please confirm the category manually.`
         );
+      } else if (result.needs_manual || result.needs_review) {
+        setMlMessage(result.message || 'Please review and confirm the clothing category manually.');
+      } else {
+        setMlMessage('Attributes detected — review and save below.');
       }
       setStatus('idle');
     } catch (e: any) {

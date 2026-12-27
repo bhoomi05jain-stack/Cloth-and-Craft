@@ -11,16 +11,23 @@ export function GenerateOutfitPage() {
   const [occasion, setOccasion] = useState('Office');
   const [color, setColor] = useState('Ivory');
   const [savedIds, setSavedIds] = useState<string[]>([]);
+  const [looks, setLooks] = useState<any[]>([]);
   const generate = useMutation({
     mutationFn: () =>
       api<any>('/api/outfits/generate', {
         method: 'POST',
         body: JSON.stringify({ moods: [mood], occasion, preferredColors: [color], maxRecommendations: 4 })
-      })
+      }),
+    onSuccess: (data) => setLooks(data.items || [])
   });
   const swap = useMutation({
     mutationFn: ({ id, slot }: { id: string; slot: string }) =>
-      api(`/api/outfits/${id}/regenerate-item`, { method: 'POST', body: JSON.stringify({ slotType: slot }) })
+      api<any>(`/api/outfits/${id}/regenerate-item`, { method: 'POST', body: JSON.stringify({ slotType: slot }) }),
+    onSuccess: (res, vars) => {
+      if (res?.outfit) {
+        setLooks((prev) => prev.map((l) => (l.id === vars.id ? res.outfit : l)));
+      }
+    }
   });
 
   return (
@@ -46,10 +53,10 @@ export function GenerateOutfitPage() {
         {generate.isPending ? 'Styling…' : 'Generate my outfit'}
       </button>
       {generate.isError && <p className="text-xs text-rose">{(generate.error as Error).message}</p>}
-      {generate.data?.message && !generate.data?.items?.length && (
+      {generate.data?.message && !looks.length && (
         <p className="text-xs text-stone-600 rounded-xl bg-white border border-[#EBE5DF] p-3">{generate.data.message}</p>
       )}
-      {generate.data?.items?.map((look: any) => {
+      {looks.map((look: any) => {
         const isSaved = savedIds.includes(look.id) || look.isFavorite;
         return (
           <div key={look.id} className="space-y-2">

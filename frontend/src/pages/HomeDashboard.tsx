@@ -15,7 +15,12 @@ export function HomeDashboard() {
           <p className="text-[10px] uppercase tracking-widest text-rose font-bold">Daily stylist</p>
           <h1 className="font-serif text-3xl">Today’s look</h1>
         </div>
-        <span className="text-xs bg-white border border-[#EBE5DF] rounded-full px-3 py-1">☀️ 22°C</span>
+        <div className="flex items-center gap-2">
+          <span className="text-xs bg-white border border-[#EBE5DF] rounded-full px-3 py-1">☀️ 22°C</span>
+          <Link to="/profile" className="text-xs bg-white border border-[#EBE5DF] rounded-full px-2.5 py-1 font-semibold">
+            Profile
+          </Link>
+        </div>
       </header>
 
       {outfit ? (

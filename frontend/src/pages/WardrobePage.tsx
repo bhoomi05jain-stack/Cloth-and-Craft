@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
-import { api } from '../api/client';
+import { api, resolveAssetUrl } from '../api/client';
 
 const TABS = ['all', 'tops', 'bottoms', 'dresses', 'outerwear', 'shoes', 'bags', 'accessories'];
 const STATUSES = ['CLEAN', 'IN_LAUNDRY', 'DRYING', 'WORN', 'READY_TO_WEAR', 'DAMAGED'];
@@ -80,7 +80,7 @@ export function WardrobePage() {
         {items.map((g: any) => (
           <button key={g.id} onClick={() => setSelected(g)} className="rounded-2xl overflow-hidden bg-white border border-[#EBE5DF] text-left">
             <div className="h-28" style={{ background: g.colorHex || '#E8E0D5' }}>
-              {g.imageUrl && <img src={g.imageUrl} alt={g.name} className="w-full h-full object-cover" />}
+              {g.imageUrl && <img src={resolveAssetUrl(g.imageUrl)} alt={g.name} className="w-full h-full object-cover" />}
             </div>
             <div className="p-2">
               <p className="text-xs font-bold line-clamp-2">{g.name}</p>
@@ -124,7 +124,7 @@ export function WardrobePage() {
               className={`h-36 rounded-2xl overflow-hidden ${isolated ? 'bg-transparent border border-dashed border-sage' : ''}`}
               style={{ background: isolated ? undefined : selected.colorHex || '#E8E0D5' }}
             >
-              {selected.imageUrl && <img src={selected.imageUrl} alt={selected.name} className="w-full h-full object-contain" />}
+              {selected.imageUrl && <img src={resolveAssetUrl(selected.imageUrl)} alt={selected.name} className="w-full h-full object-contain" />}
             </div>
 
             <button

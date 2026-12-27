@@ -16,25 +16,31 @@ import { plannerRouter } from './routes/planner.routes';
 import { favoritesRouter } from './routes/favorites.routes';
 import { classifyRouter, uploadRouter } from './routes/classify.routes';
 import { authMiddleware, AuthRequest } from './middleware/auth';
+import { createRateLimiter } from './middleware/rateLimit';
 import { store } from './lib/store';
 import { UNAVAILABLE } from './lib/ranking';
 import { openApiSpec } from './openapi';
 
 export function createApp() {
   const app = express();
+  app.set('trust proxy', 1);
   app.use(helmet({ contentSecurityPolicy: false, crossOriginResourcePolicy: { policy: 'cross-origin' } }));
   const allowedOrigins = (process.env.FRONTEND_URL || 'http://localhost:3000')
     .split(',')
-    .map((o) => o.trim())
+    .map((o) => o.trim().replace(/\/$/, ''))
     .filter(Boolean)
     .map((o) => (o === '*' || /^https?:\/\//i.test(o) ? o : `https://${o}`));
   app.use(
     cors({
       origin: (origin, callback) => {
-        if (!origin || allowedOrigins.includes('*') || allowedOrigins.includes(origin)) {
+        if (!origin) return callback(null, true);
+        if (allowedOrigins.includes('*') || allowedOrigins.includes(origin)) {
           return callback(null, true);
         }
-        return callback(null, true);
+        if (process.env.NODE_ENV !== 'production' && /^http:\/\/localhost:\d+$/.test(origin)) {
+          return callback(null, true);
+        }
+        return callback(null, false);
       },
       credentials: true
     })
@@ -73,10 +79,14 @@ export function createApp() {
     });
   });
 
-  app.use('/api/auth', authRouter);
+  const authLimiter = createRateLimiter({ windowMs: 15 * 60 * 1000, max: 60 });
+  const classifyLimiter = createRateLimiter({ windowMs: 60 * 1000, max: 30 });
+
+  app.use('/api/auth', authLimiter, authRouter);
   app.use('/api/profile', profileRouter);
   app.use('/api/garments', uploadRouter);
   app.use('/api/garments', garmentsRouter);
+  app.use('/api/classify', classifyLimiter);
   app.use('/api', classifyRouter);
   app.use('/api/laundry', laundryRouter);
   app.use('/api/outfits', outfitsRouter);
@@ -85,9 +95,16 @@ export function createApp() {
   app.use('/api/planner', plannerRouter);
   app.use('/api/favorites', favoritesRouter);
 
-  app.use((err: any, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
-    const status = err.statusCode || 500;
-    res.status(status).json({ error: true, message: err.message || 'Internal Server Error' });
+  app.use((err: Error & { statusCode?: number; code?: string }, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+    const status = err.code === 'LIMIT_FILE_SIZE' ? 413 : err.statusCode || 500;
+    const isProd = process.env.NODE_ENV === 'production';
+    const message =
+      err.code === 'LIMIT_FILE_SIZE'
+        ? 'Image exceeds the 10 MB limit.'
+        : status >= 500 && isProd
+          ? 'Internal Server Error'
+          : err.message || 'Internal Server Error';
+    res.status(status).json({ error: true, message });
   });
   return app;
 }

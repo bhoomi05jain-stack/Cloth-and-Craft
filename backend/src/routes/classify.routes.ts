@@ -7,7 +7,8 @@ import fs from 'fs';
 export const classifyRouter = Router();
 export const uploadRouter = Router();
 
-const ML_SERVICE_URL = process.env.ML_SERVICE_URL || 'http://localhost:8000';
+const ML_SERVICE_URL = (process.env.ML_SERVICE_URL || 'http://localhost:8000').replace(/\/$/, '');
+const ML_TIMEOUT_MS = Number(process.env.ML_TIMEOUT_MS || 25000);
 
 const storage = multer.diskStorage({
   destination: (_req, _file, cb) => {
@@ -25,7 +26,11 @@ const storage = multer.diskStorage({
 const fileFilter: multer.Options['fileFilter'] = (_req, file, cb) => {
   const allowed = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp'];
   if (allowed.includes(file.mimetype)) cb(null, true);
-  else cb(new Error('Only JPG, PNG, and WEBP images are supported.'));
+  else {
+    const err = new Error('Only JPG, PNG, and WEBP images are supported.') as Error & { statusCode?: number };
+    err.statusCode = 400;
+    cb(err);
+  }
 };
 
 export const upload = multer({
@@ -34,7 +39,16 @@ export const upload = multer({
   limits: { fileSize: 10 * 1024 * 1024 }
 });
 
-// POST /api/garments/upload - Upload image file durably
+function safeUnlink(filePath?: string) {
+  if (!filePath) return;
+  try {
+    fs.unlinkSync(filePath);
+  } catch {
+    // ignore cleanup errors
+  }
+}
+
+// POST /api/garments/upload - Upload image file
 uploadRouter.post('/upload', authMiddleware, upload.single('image'), (req: AuthRequest, res: Response) => {
   if (!req.file) {
     return res.status(400).json({ error: true, message: 'No image file provided' });
@@ -45,6 +59,7 @@ uploadRouter.post('/upload', authMiddleware, upload.single('image'), (req: AuthR
 
 // POST /api/classify - Proxy image classification to ML service
 classifyRouter.post('/classify', authMiddleware, upload.single('image'), async (req: AuthRequest, res: Response) => {
+  const tempPath = req.file?.path;
   try {
     let imageBase64: string | undefined;
     if (req.file) {
@@ -63,7 +78,7 @@ classifyRouter.post('/classify', authMiddleware, upload.single('image'), async (
     }
 
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 15000);
+    const timeout = setTimeout(() => controller.abort(), ML_TIMEOUT_MS);
     const response = await fetch(`${ML_SERVICE_URL}/classify-garment`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -73,7 +88,7 @@ classifyRouter.post('/classify', authMiddleware, upload.single('image'), async (
     clearTimeout(timeout);
 
     if (response.ok) {
-      const result = await response.json();
+      const result: Record<string, unknown> = (await response.json()) as Record<string, unknown>;
       return res.json(result);
     }
 
@@ -83,15 +98,19 @@ classifyRouter.post('/classify', authMiddleware, upload.single('image'), async (
       needs_manual: true,
       message: errText || `ML service returned ${response.status}`
     });
-  } catch (err: any) {
+  } catch {
     return res.json({
       error: false,
       needs_manual: true,
-      is_valid_clothing: null,
-      category: 'tops',
-      subcategory: 'unknown',
-      confidence: 0,
-      message: 'ML service is currently unavailable. Please confirm the category manually.'
+      needs_review: true,
+      is_clothing: null,
+      category: 'other',
+      subcategory: 'Manual Confirmation Required',
+      confidence_score: 0,
+      model_type: 'unavailable',
+      message: 'ML service is currently unavailable. Please confirm the category and color manually.'
     });
+  } finally {
+    safeUnlink(tempPath);
   }
 });
